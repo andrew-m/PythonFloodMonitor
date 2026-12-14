@@ -18,20 +18,22 @@ def _format_utc(ts: str) -> str:
         return str(ts)
 
 
-def _load_large_font(size: int = 40):
-    try:
-        here = os.path.dirname(__file__)
-        font_path = os.path.join(here, "fonts", "Jersey20-Regular.ttf")
-        return ImageFont.truetype(font_path, size)
-    except Exception:
-        return ImageFont.load_default()
+# All fonts are pixel fonts, and each is only ever loaded at a size where one
+# design pixel lands exactly on one (or a whole number of) display pixels, so
+# nothing is scaled and no anti-aliasing is needed on the on/off e-ink pixels.
+# Don't change these sizes without checking the font's design grid.
+LABEL_FONT_FILE = "CozetteVector.ttf"   # MIT; designed for 13px (8px capitals)
+LABEL_FONT_PX = 13
+STATION_FONT_FILE = "Jersey15-Regular.ttf"  # OFL; designed for 27px
+STATION_FONT_PX = 27
+LARGE_FONT_FILE = "Jersey20-Regular.ttf"  # OFL; designed for 34px, used at 2x
+LARGE_FONT_PX = 68
 
 
-def _load_label_font(size: int = 16):
+def _load_font(file_name: str, size: int):
     try:
         here = os.path.dirname(__file__)
-        font_path = os.path.join(here, "fonts", "Silkscreen-Regular.ttf")
-        return ImageFont.truetype(font_path, size)
+        return ImageFont.truetype(os.path.join(here, "fonts", file_name), size)
     except Exception:
         return ImageFont.load_default()
 
@@ -90,7 +92,8 @@ def _draw_station_graph(draw: "ImageDraw.ImageDraw", font: "ImageFont.ImageFont"
     first_label = _format_utc(first_ts)
     last_label = _format_utc(last_ts)
     draw.text((x0, base_y + 2), first_label, fill="black", font=font)
-    draw.text((x_axis_end - 80, base_y + 2), last_label, fill="black", font=font)
+    last_label_w = draw.textlength(last_label, font=font)
+    draw.text((x_axis_end - last_label_w, base_y + 2), last_label, fill="black", font=font)
 
     if not isinstance(y_axis_bottom_m, (int, float)):
         y_axis_bottom_m = 0.0
@@ -166,10 +169,10 @@ def _render_latest_image(river_doc: dict) -> "Image.Image":
     """Generate 3-color image with red elements when river >= top_of_normal_range."""
     img = Image.new("RGB", (400, 300), "white")
     draw = ImageDraw.Draw(img)
-    label_font = _load_label_font(8)
-    large_font = _load_large_font(70)
-    station_font = _load_large_font(26)
-    small_font = _load_label_font(8)
+    label_font = _load_font(LABEL_FONT_FILE, LABEL_FONT_PX)
+    large_font = _load_font(LARGE_FONT_FILE, LARGE_FONT_PX)
+    station_font = _load_font(STATION_FONT_FILE, STATION_FONT_PX)
+    small_font = label_font
 
     utc_time = river_doc.get("utc_time", "")
     try:
@@ -214,7 +217,8 @@ def _render_latest_image(river_doc: dict) -> "Image.Image":
     x0 = 10
     y0 = 20
     gap = 15
-    decimal_x = 310
+    # Right-align the big heights with the clock (digits in Jersey are fixed width).
+    decimal_x = int(400 - right_margin - draw.textlength(".00", font=large_font))
 
     if len(stations) >= 1:
         used_h = _draw_station_graph(draw, label_font, stations[0], x0=x0, y0=y0)
