@@ -51,12 +51,12 @@ If you want to generate `latest.json` and `latest.png` locally (without AWS), yo
   - CloudWatch Logs permissions (`CreateLogStream`, `PutLogEvents`)
 - `aws_cloudwatch_log_group` with 14-day retention
 
-## Remote state (S3 + DynamoDB)
+## Remote state (S3)
 
-This setup stores Terraform state in S3 and uses a DynamoDB table for state locking.
+This setup stores Terraform state in S3 and uses S3-native locking (`use_lockfile = true`, Terraform >= 1.11), which writes a `.tflock` object next to the state file. It previously used a DynamoDB lock table (`dynamodb_table`), which Terraform has deprecated.
 
 - **Backend configuration** is supplied at `terraform init` time via `backend-prod.hcl` (not via `prod.tfvars`).
-- For additional environments, keep the same state bucket and lock table but change the backend `key`.
+- For additional environments, keep the same state bucket but change the backend `key`.
 
 Example backend state keys:
 
@@ -93,7 +93,7 @@ It also writes a PNG image at:
 This repository includes a small bootstrap Terraform config at `bootstrap/` that creates:
 
 - An S3 bucket to store Terraform state
-- A DynamoDB table for state locking
+- A DynamoDB table for state locking (no longer used by the main config, which now locks via S3)
 
 S3 bucket naming constraints: bucket names must be globally unique and must use only lowercase letters, numbers, and hyphens.
 
