@@ -27,7 +27,9 @@ In `Fletcher/infra`, build the layer contents into `layers/pillow/python/`:
 
 - `python3 -m pip install --upgrade pip`
 - `rm -rf layers/pillow/python/*`
-- `python3 -m pip install --platform manylinux2014_aarch64 --only-binary=:all: --python-version 3.12 --target layers/pillow/python -r layers/pillow/requirements.txt`
+- `python3 -m pip install --platform manylinux_2_28_aarch64 --only-binary=:all: --python-version 3.12 --target layers/pillow/python -r layers/pillow/requirements.txt`
+
+Note: Pillow 13+ only publishes `manylinux_2_28` aarch64 wheels, so the older `manylinux2014_aarch64` tag no longer matches. The Lambda python3.12 runtime (Amazon Linux 2023, glibc 2.34) supports `manylinux_2_28`. Pin the version in `requirements.txt` and bump it deliberately; check for advisories with e.g. https://osv.dev/list?ecosystem=PyPI&q=pillow.
 
 Then deploy normally with Terraform.
 
