@@ -13,6 +13,27 @@ LOCAL_FRAMEBUFFER_FILENAME = "example_bw.bin"
 # Scheduled mode: if True, run in a loop checking every SCHEDULE_CHECK_INTERVAL_S
 # If False, run once and exit (useful for testing)
 SCHEDULED_MODE = True
-SCHEDULE_CHECK_INTERVAL_S = 5 * 60  # 5 minutes
+SCHEDULE_CHECK_INTERVAL_S = 60 * 60  # 1 hour
 
+# Device number, used in the WiFi hostname "FloodMonitor-<n>".
+# Give each Pinky on the same network a different number.
+DEVICE_NUMBER = 1
+
+# --- Error recovery ---
+# After a failed cycle, show the error and retry after this delay.
 ERROR_RETRY_DELAY_S = 5 * 60  # 5 minutes
+# After this many failures in a row, reset the Pico (clears any stuck WiFi state).
+MAX_CONSECUTIVE_FAILURES = 3
+HTTP_TIMEOUT_S = 30
+WIFI_TIMEOUT_S = 30
+
+# Hardware watchdog: resets the Pico if the program stops making progress for
+# WATCHDOG_STALL_LIMIT_S. Only active in SCHEDULED_MODE. Set to False while
+# developing over USB, otherwise stopping the program will trigger a reset.
+WATCHDOG_ENABLED = True
+WATCHDOG_STALL_LIMIT_S = 15 * 60
+
+# Routine reset once a night, during the first successful check in this UTC
+# window (time comes from the server's HTTP Date header).
+NIGHTLY_RESET_START_HOUR_UTC = 2
+NIGHTLY_RESET_END_HOUR_UTC = 5

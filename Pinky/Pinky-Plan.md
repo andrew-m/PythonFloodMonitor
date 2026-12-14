@@ -68,33 +68,34 @@ Fletcher's `latest.bin` is exactly 15000 bytes (400×300÷8) in `MONO_HLSB` form
 
 ### Scheduled mode (WiFi only)
 
-When `SCHEDULED_MODE = True` in `config.py`, Pinky runs in a continuous loop checking for updates every `SCHEDULE_CHECK_INTERVAL_S` seconds (default: 5 minutes).
-
-**Why 5 minutes instead of 15?**
-With uncoordinated schedules between the Environment Agency website, Fletcher (15-min updates), and Pinky, data could be up to 30 minutes stale in the worst case. By checking more frequently, we reduce this cumulative delay.
+When `SCHEDULED_MODE = True` in `config.py`, Pinky runs in a continuous loop checking for updates every `SCHEDULE_CHECK_INTERVAL_S` seconds (default: 1 hour).
 
 **Smart conditional fetching:**
 1. On first run: fetch data normally, save `Last-Modified` header in memory
-2. On subsequent checks:
-   - Connect to WiFi
-   - Send HTTP HEAD request to `FLETCHER_LATEST_BIN_URL`
+2. On subsequent checks, in a single WiFi session:
+   - Connect to WiFi (hostname `FloodMonitor-<DEVICE_NUMBER>`)
+   - Send HTTP HEAD request to the framebuffer URL
    - Compare current `Last-Modified` with in-memory timestamp
-   - If unchanged: disconnect and skip download (saves bandwidth/power)
+   - If unchanged: skip download
    - If changed: fetch full data, update display, save new timestamp in memory
+   - Disconnect from WiFi and power the radio down (always, even after an error)
 3. Sleep until next check interval
 
 This approach is polite (HEAD request is tiny) and efficient (only downloads when data actually changes).
 
-### Error retry / recovery (scheduled mode)
+### Resilience and error recovery (scheduled mode)
 
-In scheduled mode, if a fetch or display cycle fails, Pinky:
-1. Renders the error/debug log on screen
-2. Sleeps for `ERROR_RETRY_DELAY_S`
-3. Retries with exponential backoff (up to 16× `ERROR_RETRY_DELAY_S`)
-4. Restarts as if it had rebooted (clears in-memory `Last-Modified` so the next run fetches fresh data)
+Pinky is designed to recover from any error by itself, eventually by resetting the Pico. It should never need a power cycle.
 
-`config.py` includes:
-- `ERROR_RETRY_DELAY_S` - base delay before retrying after an error (default: 5 minutes)
+- **Any failed cycle** (WiFi, HTTP, bad data, display): the error log is shown on screen and Pinky retries after `ERROR_RETRY_DELAY_S` (default 5 minutes).
+- **`MAX_CONSECUTIVE_FAILURES` failures in a row** (default 3): Pinky resets the Pico with `machine.reset()`. This is the only reliable way to clear a stuck WiFi chip.
+- **Anything unexpected escaping the main loop**: Pinky waits a minute and resets. It never drops to the REPL (except Ctrl-C over USB).
+- **Hangs** (a stalled network socket, a wedged driver): HTTP requests have a `HTTP_TIMEOUT_S` timeout, the display's busy-wait times out after 60s, and a hardware watchdog resets the Pico if the main loop makes no progress for `WATCHDOG_STALL_LIMIT_S` (default 15 minutes). The RP2040 watchdog can only wait ~8s, so a 1s timer feeds it, but only while the main loop keeps checking in (see `watchdog.py`).
+- **Routine nightly reset**: once a night, on the first successful check between `NIGHTLY_RESET_START_HOUR_UTC` and `NIGHTLY_RESET_END_HOUR_UTC` (default 02:00-04:59 UTC), if Pinky has been up at least 4 hours. The time comes from the server's HTTP `Date` header (the Pico has no clock). If the time is never learned, Pinky resets after 30 hours of uptime instead.
+- **Memory**: the display buffers and the download buffer are allocated once at startup and reused, so the heap doesn't fragment over days of running.
+- **Display**: the panel is put into deep sleep after every refresh (as Waveshare recommend) and reset/re-initialised before the next one.
+
+**Development tip:** set `WATCHDOG_ENABLED = False` while working over USB. The watchdog is armed only after the startup screen clear (~20s), so interrupting during that window is safe. Once it's running it cannot be stopped: Ctrl-C keeps you at the REPL, but a soft reboot (Ctrl-D, or Thonny's Stop) will be followed by a hardware reset ~8s later.
 
 **Note**: The timestamp is kept in memory only, not written to flash. This avoids flash wear from frequent writes (every 15 minutes would add up over time). On power loss/restart, Pinky will fetch fresh data anyway since the display is cleared during startup debug.
 

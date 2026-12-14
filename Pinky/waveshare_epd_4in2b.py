@@ -12,6 +12,10 @@ DC_PIN = 8
 CS_PIN = 9
 BUSY_PIN = 13
 
+# A full 3-colour refresh takes ~15-20s. If BUSY is still asserted well after
+# that, the controller is wedged: raise rather than wait forever.
+BUSY_TIMEOUT_MS = 60000
+
 
 class EPD_4in2_B:
     def __init__(self):
@@ -76,10 +80,30 @@ class EPD_4in2_B:
         self.digital_write(self.cs_pin, 1)
 
     def send_data1(self, buf):
+        # buf must be a bytes-like object; written directly to avoid copying.
         self.digital_write(self.dc_pin, 1)
         self.digital_write(self.cs_pin, 0)
-        self.spi.write(bytearray(buf))
+        self.spi.write(buf)
         self.digital_write(self.cs_pin, 1)
+
+    def _row_bytes(self):
+        return self.width // 8 if (self.width % 8 == 0) else (self.width // 8 + 1)
+
+    def _send_fill(self, value):
+        # Send one plane of a constant value, a row at a time (no large temporary buffers).
+        row = bytes([value]) * self._row_bytes()
+        for _ in range(self.height):
+            self.send_data1(row)
+
+    def _send_inverted(self, image):
+        # Send a plane with every byte inverted, a row at a time, without modifying image.
+        wide = self._row_bytes()
+        row = bytearray(wide)
+        for j in range(self.height):
+            base = j * wide
+            for i in range(wide):
+                row[i] = ~image[base + i] & 0xFF
+            self.send_data1(row)
 
     def send_read(self):
         j = 0x00
@@ -99,12 +123,12 @@ class EPD_4in2_B:
         return j
 
     def ReadBusy(self):
-        if self.flag == 1:
-            while self.digital_read(self.busy_pin) == 1:
-                self.delay_ms(100)
-        else:
-            while self.digital_read(self.busy_pin) == 0:
-                self.delay_ms(100)
+        busy_level = 1 if self.flag == 1 else 0
+        start = utime.ticks_ms()
+        while self.digital_read(self.busy_pin) == busy_level:
+            if utime.ticks_diff(utime.ticks_ms(), start) > BUSY_TIMEOUT_MS:
+                raise RuntimeError("Display busy timeout")
+            self.delay_ms(100)
 
     def TurnOnDisplay(self):
         if self.flag == 1:
@@ -166,21 +190,18 @@ class EPD_4in2_B:
             self.send_data(0x0F)
 
     def EPD_4IN2B_Clear(self):
-        high = self.height
-        wide = self.width // 8 if (self.width % 8 == 0) else (self.width // 8 + 1)
-
         if self.flag == 1:
             self.send_command(0x24)
-            self.send_data1([0xFF] * high * wide)
+            self._send_fill(0xFF)
 
             self.send_command(0x26)
-            self.send_data1([0x00] * high * wide)
+            self._send_fill(0x00)
         else:
             self.send_command(0x10)
-            self.send_data1([0xFF] * high * wide)
+            self._send_fill(0xFF)
 
             self.send_command(0x13)
-            self.send_data1([0x00] * high * wide)
+            self._send_fill(0x00)
 
         self.TurnOnDisplay()
 
@@ -190,21 +211,13 @@ class EPD_4in2_B:
             self.send_data1(blackImage)
 
             self.send_command(0x26)
-            high = self.height
-            wide = self.width // 8 if (self.width % 8 == 0) else (self.width // 8 + 1)
-            for j in range(0, high):
-                for i in range(0, wide):
-                    self.send_data(~redImage[i + j * wide])
+            self._send_inverted(redImage)
         else:
             self.send_command(0x10)
             self.send_data1(blackImage)
 
             self.send_command(0x13)
-            high = self.height
-            wide = self.width // 8 if (self.width % 8 == 0) else (self.width // 8 + 1)
-            for j in range(0, high):
-                for i in range(0, wide):
-                    self.send_data(~redImage[i + j * wide])
+            self._send_inverted(redImage)
 
         self.TurnOnDisplay()
 

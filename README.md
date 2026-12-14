@@ -101,6 +101,11 @@ Key Pinky settings (in `Pinky/config.py`):
   - `"wifi"` to fetch from Fletcher
 - `SCHEDULED_MODE` / `SCHEDULE_CHECK_INTERVAL_S`
   - Enable periodic checks and how often to check
+- `DEVICE_NUMBER`
+  - Used in the WiFi hostname `FloodMonitor-<n>`; make it unique per device on your network
+- `WATCHDOG_ENABLED`
+  - Leave `True` in normal use; set `False` while developing over USB
+  - See "Resilience and error recovery" in `Pinky/Pinky-Plan.md` for the other recovery settings
 - `USE_3COLOR`
   - `True` for a 3-colour (B/W/Red) display (fetches `latest_3c.bin`)
   - `False` for a 2-colour (B/W) display (fetches `latest.bin`)
